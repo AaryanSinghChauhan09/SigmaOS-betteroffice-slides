@@ -1,0 +1,5 @@
+[component]
+name = "SigmaOS-betteroffice-slides"
+version = "0.1.0"
+category = "productivity"
+description = "SigmaOS BetterOffice — Presentation slides component"
