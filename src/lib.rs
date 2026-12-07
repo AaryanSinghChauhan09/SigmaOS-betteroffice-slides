@@ -1,85 +1,93 @@
 #![forbid(unsafe_code)]
-//! BetterOffice slides library
+//! BetterOffice presentation slides engine for SigmaOS.
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum SlideError {
+    #[error("slide index {0} out of bounds")]
+    OutOfBounds(usize),
+    #[error("cannot remove the last slide")]
+    LastSlide,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SlideTheme {
+    Light,
+    Dark,
+    Contrast,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Slide {
+    pub title: String,
+    pub body: Vec<String>,
+    pub speaker_notes: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Component {
-    pub id: String,
-    pub name: String,
-    pub enabled: bool,
-    pub status: ComponentStatus,
+pub struct Presentation {
+    pub title: String,
+    pub theme: SlideTheme,
+    pub slides: Vec<Slide>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum ComponentStatus {
-    Active,
-    Inactive,
-    Error(String),
-}
-
-#[derive(Debug, Error)]
-pub enum ComponentError {
-    #[error("component not found: {0}")]
-    NotFound(String),
-    #[error("invalid component id: {0}")]
-    InvalidId(String),
-    #[error("duplicate component: {0}")]
-    Duplicate(String),
-}
-
-pub struct ComponentRegistry {
-    components: Vec<Component>,
-}
-
-impl ComponentRegistry {
-    pub fn new() -> Self {
+impl Presentation {
+    pub fn new(title: impl Into<String>, theme: SlideTheme) -> Self {
+        let title = title.into();
         Self {
-            components: Vec::new(),
+            slides: vec![Slide {
+                title: title.clone(),
+                body: Vec::new(),
+                speaker_notes: String::new(),
+            }],
+            title,
+            theme,
         }
     }
 
-    pub fn register(
-        &mut self,
-        id: impl Into<String>,
-        name: impl Into<String>,
-    ) -> Result<(), ComponentError> {
-        let id = id.into();
-        if id.is_empty() {
-            return Err(ComponentError::InvalidId(id));
+    pub fn add_slide(&mut self, slide: Slide) -> usize {
+        self.slides.push(slide);
+        self.slides.len() - 1
+    }
+
+    pub fn reorder(&mut self, from: usize, to: usize) -> Result<(), SlideError> {
+        if from >= self.slides.len() {
+            return Err(SlideError::OutOfBounds(from));
         }
-        if self.components.iter().any(|c| c.id == id) {
-            return Err(ComponentError::Duplicate(id));
+        if to >= self.slides.len() {
+            return Err(SlideError::OutOfBounds(to));
         }
-        self.components.push(Component {
-            id,
-            name: name.into(),
-            enabled: true,
-            status: ComponentStatus::Inactive,
-        });
+        let s = self.slides.remove(from);
+        self.slides.insert(to, s);
         Ok(())
     }
 
-    pub fn get(&self, id: &str) -> Option<&Component> {
-        self.components.iter().find(|c| c.id == id)
+    pub fn remove_slide(&mut self, idx: usize) -> Result<Slide, SlideError> {
+        if idx >= self.slides.len() {
+            return Err(SlideError::OutOfBounds(idx));
+        }
+        if self.slides.len() <= 1 {
+            return Err(SlideError::LastSlide);
+        }
+        Ok(self.slides.remove(idx))
     }
 
-    pub fn activate(&mut self, id: &str) -> Result<(), ComponentError> {
-        self.components
-            .iter_mut()
-            .find(|c| c.id == id)
-            .map(|c| c.status = ComponentStatus::Active)
-            .ok_or_else(|| ComponentError::NotFound(id.to_string()))
-    }
-
-    pub fn list(&self) -> &[Component] {
-        &self.components
-    }
-}
-
-impl Default for ComponentRegistry {
-    fn default() -> Self {
-        Self::new()
+    pub fn to_html(&self) -> String {
+        let mut out = format!(
+            "<!DOCTYPE html><html><meta charset=\"utf-8\"><title>{}</title><body>\n",
+            self.title
+        );
+        for s in &self.slides {
+            out.push_str(&format!("<section><h1>{}</h1><ul>", s.title));
+            for line in &s.body {
+                out.push_str(&format!("<li>{line}</li>"));
+            }
+            out.push_str("</ul></section>\n");
+        }
+        out.push_str("</body></html>");
+        out
     }
 }
 
@@ -88,93 +96,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_register_and_get_aaa() {
+    fn test_presentation_reorder_and_html_aaa() {
         // Arrange
-        let mut reg = ComponentRegistry::new();
+        let mut pres = Presentation::new("Keynote", SlideTheme::Dark);
+        let idx = pres.add_slide(Slide {
+            title: "Agenda".into(),
+            body: vec!["Intro".into(), "Demo".into()],
+            speaker_notes: String::new(),
+        });
+
         // Act
-        reg.register("comp-1", "Component One").unwrap();
-        let c = reg.get("comp-1");
+        pres.reorder(idx, 0).unwrap();
+        let html = pres.to_html();
+
         // Assert
-        assert!(c.is_some());
-        assert_eq!(c.unwrap().name, "Component One");
+        assert_eq!(pres.slides[0].title, "Agenda");
+        assert!(html.contains("<li>Intro</li>"));
     }
 
     #[test]
-    fn test_activate_status_lifecycle_aaa() {
+    fn test_remove_last_slide_fails_aaa() {
         // Arrange
-        let mut reg = ComponentRegistry::new();
-        reg.register("comp-2", "Component Two").unwrap();
+        let mut pres = Presentation::new("Solo", SlideTheme::Light);
+
         // Act
-        reg.activate("comp-2").unwrap();
-        let c = reg.get("comp-2").unwrap();
+        let err = pres.remove_slide(0);
+
         // Assert
-        assert_eq!(c.status, ComponentStatus::Active);
-    }
-
-    #[test]
-    fn test_duplicate_registration_aaa() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        reg.register("comp-3", "Component Three").unwrap();
-        // Act
-        let result = reg.register("comp-3", "Component Three Again");
-        // Assert
-        assert!(matches!(result, Err(ComponentError::Duplicate(_))));
-    }
-
-    #[test]
-    fn test_invalid_empty_id_aaa() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        // Act
-        let result = reg.register("", "Empty");
-        // Assert
-        assert!(matches!(result, Err(ComponentError::InvalidId(_))));
-    }
-
-    #[test]
-    fn test_activate_not_found() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        // Act
-        let result = reg.activate("nonexistent");
-        // Assert
-        assert!(matches!(result, Err(ComponentError::NotFound(_))));
-    }
-
-    #[test]
-    fn test_get_nonexistent() {
-        // Arrange
-        let reg = ComponentRegistry::new();
-        // Act / Assert
-        assert!(reg.get("nonexistent").is_none());
-    }
-
-    #[test]
-    fn test_list_components() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        reg.register("slide-1", "Presentation").unwrap();
-        reg.register("slide-2", "Template").unwrap();
-        // Act / Assert
-        assert_eq!(reg.list().len(), 2);
-    }
-
-    #[test]
-    fn test_component_default_enabled() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        reg.register("slide", "Slides Editor").unwrap();
-        // Act / Assert
-        assert!(reg.get("slide").unwrap().enabled);
-    }
-
-    #[test]
-    fn test_initial_status_inactive() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        reg.register("slide", "Slides Editor").unwrap();
-        // Act / Assert
-        assert_eq!(reg.get("slide").unwrap().status, ComponentStatus::Inactive);
+        assert_eq!(err, Err(SlideError::LastSlide));
     }
 }
