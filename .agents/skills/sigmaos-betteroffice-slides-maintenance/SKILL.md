@@ -1,6 +1,6 @@
 ---
 name: sigmaos-betteroffice-slides-maintenance
-description: Maintain SigmaOS-betteroffice-slides (system): SigmaOS BetterOffice — Presentation slides component
+description: "Maintain SigmaOS-betteroffice-slides (system): SigmaOS BetterOffice — Presentation slides component"
 ---
 
 # SigmaOS-betteroffice-slides Maintenance & Parity Skill
