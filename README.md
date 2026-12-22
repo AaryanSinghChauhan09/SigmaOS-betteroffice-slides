@@ -1,6 +1,6 @@
 # SigmaOS-betteroffice-slides
 
-- **Description:** SigmaOS BetterOffice — Presentation slides component
+- **Description:** BetterOffice presentation slides engine for SigmaOS
 - **Language:** Rust · **Maturity:** implemented
 - **Implementation:** Rust crate — 2 source file(s), ~218 non-empty LOC
 - **Tests:** none detected
