@@ -3,6 +3,7 @@ name = "sigmaos_betteroffice_slides"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
+repository = "https://github.com/AaryanSinghChauhan09/SigmaOS-betteroffice-slides"
 description = "BetterOffice presentation slides engine for SigmaOS"
 
 [[bin]]
